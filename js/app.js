@@ -4,6 +4,7 @@ import { icon } from './icons.js';
 import { mountNav, labelHtml } from './navbar.js';
 import { BRAND } from './brand.js';
 import { guessAcademicYear } from './thai.js';
+import { changeOwnPassword, finishRecovery, forgotPassword } from './password.js';
 import * as home from './views/home.js';
 import * as basics from './views/basics.js';
 import * as workload from './views/workload.js';
@@ -87,12 +88,14 @@ function renderLogin() {
         <h1>เข้าสู่ระบบ</h1>
         <p class="muted small" style="margin:0">ใช้อีเมลและรหัสผ่านเดียวกับ WL Admin ถ้าเข้า WL Admin อยู่แล้วในเบราว์เซอร์นี้ จะเข้าได้ทันทีโดยไม่ต้องกรอก</p>
         <form id="f-login">
-          <label>อีเมล<input type="email" name="email" autocomplete="username" required></label>
+          <label>อีเมล<input type="email" name="email" id="l-email" autocomplete="username" required></label>
           <label>รหัสผ่าน<input type="password" name="password" minlength="6" autocomplete="current-password" required></label>
           <button class="btn btn-primary" type="submit" style="justify-content:center;padding-block:10px">เข้าสู่ระบบ</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="l-forgot" style="justify-content:center">ลืมรหัสผ่าน?</button>
           <p class="muted small" style="margin:0">ยังไม่มีบัญชี? สมัครที่ WL Admin แล้วให้ผู้ดูแลอนุมัติ</p>
         </form>
       </div></div></div>`;
+  $('#l-forgot').addEventListener('click', () => forgotPassword(db, $('#l-email').value));
   $('#f-login').addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(e.target).entries());
@@ -147,6 +150,7 @@ function renderShell(ctx) {
           <label class="tb-year"><span>ปีการศึกษา</span><select id="year" aria-label="ปีการศึกษา">${yearOptions(ctx)}</select></label>
           <div class="tb-user"><span class="avatar" aria-hidden="true">${esc((name.replace(/^(ครู|นาย|นางสาว|นาง)\s*/, '').replace(/^[เแโใไ]/, '')[0]) || '?')}</span>
             <span class="nm"><b title="${esc(name)}">${esc(name)}</b>${ctx.canEdit ? '' : '<small>ดูอย่างเดียว</small>'}</span>
+            ${db.mode === 'demo' ? '' : `<button class="btn btn-sm" id="btn-pw" title="เปลี่ยนรหัสผ่าน" aria-label="เปลี่ยนรหัสผ่าน">${icon('lock')}</button>`}
             <button class="btn btn-sm" id="logout" title="ออกจากระบบ" aria-label="ออกจากระบบ">${icon('logout')}</button></div>
         </header>
         <div class="main-pad">${db.mode === 'demo' ? `<div class="demo-bar no-print"><span><b>โหมดทดลอง</b> ข้อมูลตัวอย่าง (ชื่อสมมติ) เก็บในเบราว์เซอร์นี้เท่านั้น</span>
@@ -156,6 +160,7 @@ function renderShell(ctx) {
     <div id="bnav-root"></div>`;
   navCtl = mountNav($('#bnav-root'), { labels: NAV, bar: BAR, more: MORE, ext: BRAND.siblings });
   $('#logout').addEventListener('click', async () => { await db.auth.signOut(); boot(); });
+  $('#btn-pw')?.addEventListener('click', () => changeOwnPassword(db));
   $('#demo-reset')?.addEventListener('click', async () => { db.resetDemo(); await db.auth.signOut(); boot(); });
   const onYear = async (e) => {
     if (e.target.value === 'new') {
@@ -233,6 +238,10 @@ async function boot() {
   if (hashHandler) window.removeEventListener('hashchange', hashHandler);
   structureOffs.forEach((f) => { try { f(); } catch { /* */ } }); structureOffs = [];
   const s = await db.auth.session();
+  const rec = db.auth.takeRecovery();
+  if (rec.error) toast(`ลิงก์ตั้งรหัสผ่านใช้ไม่ได้ (${rec.error}) กรุณากด "ลืมรหัสผ่าน?" เพื่อขอลิงก์ใหม่`, 'err');
+  if (/access_token|error_description/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search);
+  if (s && rec.recovery) await finishRecovery(db);
   if (!s) return renderLogin();
   let ctx;
   try { ctx = await loadContext(s.user.id); }
